@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Список покупок</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto;
+    background: #0b1220;
+    color: #f8fafc;
+}
+
+.header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: 20px;
+    background: linear-gradient(180deg, #020617, #0b1220);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    z-index: 10;
+}
+
+.total {
+    font-size: 30px;
+    font-weight: 600;
+    display: inline-block;
+}
+
+.row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+}
+
+.budget, .remaining {
+    font-size: 14px;
+    opacity: 0.8;
+    cursor: pointer;
+}
+
+.remaining.alert {
+    color: #f87171; /* красный */
+    font-weight: 600;
+}
+
+.clear {
+    font-size: 13px;
+    opacity: 0.5;
+    cursor: pointer;
+}
+
+.warning {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #facc15;
+}
+
+.content {
+    padding: 160px 16px 120px;
+}
+
+.item {
+    background: rgba(255,255,255,0.04);
+    padding: 16px;
+    border-radius: 16px;
+    margin-bottom: 12px;
+}
+
+.item-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.checkbox {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.3);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.checkbox.checked {
+    background: #d4b46a;
+    border-color: #d4b46a;
+    color: #020617;
+}
+
+.item-main {
+    flex: 1;
+}
+
+.item-name {
+    font-size: 16px;
+    margin-bottom: 6px;
+}
+
+.item-name.done {
+    opacity: 0.5;
+    text-decoration: line-through;
+}
+
+.plan {
+    font-size: 13px;
+    opacity: 0.6;
+}
+
+.fact-label {
+    font-size: 13px;
+    margin-bottom: 2px;
+    opacity: 0.8;
+}
+
+.fact-input {
+    margin-top: 2px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(212,180,106,0.18);
+    color: #d4b46a;
+    font-size: 14px;
+    border: none;
+    width: 100px;
+}
+
+.fact-input.alert {
+    background: rgba(248,113,113,0.3);
+    color: #f87171;
+    font-weight: 600;
+}
+
+.delete {
+    cursor: pointer;
+    opacity: 0.35;
+    font-size: 18px;
+}
+
+.add-btn {
+    position: fixed;
+    bottom: 20px;
+    left: 16px;
+    right: 16px;
+    padding: 18px;
+    background: linear-gradient(135deg, #d4b46a, #b8963f);
+    color: #020617;
+    text-align: center;
+    border-radius: 18px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(2,6,23,0.9);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+}
+
+.modal-box {
+    background: #020617;
+    padding: 20px;
+    border-radius: 18px;
+    width: 100%;
+    max-width: 360px;
+    margin: 0 16px;
+}
+
+.modal-title {
+    font-size: 18px;
+    margin-bottom: 14px;
+}
+
+.input {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    border: none;
+    margin-bottom: 10px;
+    font-size: 15px;
+}
+
+.save-btn {
+    padding: 14px;
+    background: #d4b46a;
+    color: #020617;
+    border-radius: 14px;
+    text-align: center;
+    font-weight: 600;
+    cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <div>
+        Потрачено: <span class="total" id="total">0 ₽</span>
+    </div>
+    <div class="row">
+        <div class="budget" onclick="editBudget()">
+            Бюджет: <span id="budgetText">не задан</span>
+        </div>
+        <div class="remaining" id="remainingText">Остаток: 0 ₽</div>
+        <div class="clear" onclick="confirmClear()">Очистить список</div>
+    </div>
+    <div class="warning" id="warning"></div>
+</div>
+
+<div class="content" id="list"></div>
+
+<div class="add-btn" onclick="openAdd()">Добавить товар</div>
+
+<div class="modal" id="modal">
+    <div class="modal-box">
+        <div class="modal-title">Новый товар</div>
+        <input id="nameInput" class="input" placeholder="Название товара">
+        <input id="planInput" class="input" placeholder="Планируемая цена">
+        <div class="save-btn" onclick="saveItem()">Сохранить</div>
+    </div>
+</div>
+
+<script>
+let items = JSON.parse(localStorage.getItem("items") || "[]");
+let budget = parseFloat(localStorage.getItem("budget")) || 0;
+
+const list = document.getElementById("list");
+const totalEl = document.getElementById("total");
+const budgetText = document.getElementById("budgetText");
+const remainingText = document.getElementById("remainingText");
+const warning = document.getElementById("warning");
+const modal = document.getElementById("modal");
+const nameInput = document.getElementById("nameInput");
+const planInput = document.getElementById("planInput");
+
+function render() {
+    list.innerHTML = "";
+    let sum = 0;
+
+    items.forEach((item,i) => {
+        sum += item.fact;
+        const itemDiv = document.createElement("div");
+        itemDiv.className = "item";
+        itemDiv.innerHTML = `
+            <div class="item-row">
+                <div class="checkbox ${item.done ? 'checked' : ''}" onclick="toggleDone(${i})">
+                    ${item.done ? '✓' : ''}
+                </div>
+                <div class="item-main">
+                    <div class="item-name ${item.done ? 'done' : ''}">${item.name}</div>
+                    ${item.plan ? `<div class="plan">План: ${item.plan} ₽</div>` : ''}
+                    <div class="fact-label">Фактическая стоимость:</div>
+                    <input type="number" class="fact-input" value="${item.fact}" data-index="${i}">
+                </div>
+                <div class="delete" onclick="removeItem(${i})">✕</div>
+            </div>
+        `;
+        list.appendChild(itemDiv);
+    });
+
+    totalEl.innerText = sum + " ₽";
+    budgetText.innerText = budget ? budget + " ₽" : "не задан";
+    const remaining = budget ? Math.max(0, budget - sum) : 0;
+    remainingText.innerText = `Остаток: ${remaining} ₽`;
+
+    // ИСПРАВЛЕНО: красная подсветка при остатке ≤ 30% бюджета
+    if (budget && remaining / budget <= 0.3) {
+        remainingText.classList.add("alert");
+        document.querySelectorAll(".fact-input").forEach(input=>{
+            input.classList.add("alert");
+        });
+    } else {
+        remainingText.classList.remove("alert");
+        document.querySelectorAll(".fact-input").forEach(input=>{
+            input.classList.remove("alert");
+        });
+    }
+
+    warning.innerText = "";
+    if (budget) {
+        if (sum === budget) warning.innerText = "Бюджет использован на все 100%! 💸";
+        else if (sum > budget) warning.innerText = "Упс! Бюджет превысили! 🫣";
+        else if (sum >= budget*0.8) warning.innerText = "Почти лимит! Осторожно, скоро кошелек заплачет 😅";
+        else warning.innerText = "Всё под контролем 😎";
+    }
+
+    localStorage.setItem("items", JSON.stringify(items));
+    localStorage.setItem("budget", budget);
+
+    document.querySelectorAll('.fact-input').forEach(input => {
+        input.onchange = function() {
+            const index = parseInt(this.getAttribute('data-index'));
+            items[index].fact = parseFloat(this.value) || 0;
+            render();
+        }
+    });
+}
+
+function openAdd() {
+    nameInput.value = "";
+    planInput.value = "";
+    modal.style.display = "flex";
+}
+
+function saveItem() {
+    const name = nameInput.value.trim();
+    const plan = parseFloat(planInput.value) || 0;
+    if (!name) { alert("Введите название товара"); return; }
+    items.push({name, plan, fact: plan, done:false});
+    modal.style.display = "none";
+    render();
+}
+
+function editBudget() {
+    const newBudget = parseFloat(prompt("Введите бюджет:", budget || "")) || 0;
+    budget = newBudget;
+    render();
+}
+
+function toggleDone(i) {
+    items[i].done = !items[i].done;
+    render();
+}
+
+function removeItem(i) {
+    if(confirm("Удалить этот товар?")) {
+        items.splice(i,1);
+        render();
+    }
+}
+
+function confirmClear() {
+    if(confirm("Вы точно хотите очистить список и сбросить бюджет?")) {
+        items = [];
+        budget = 0;
+        localStorage.clear();
+        render();
+    }
+}
+
+render();
+</script>
+
+</body>
+</html>
